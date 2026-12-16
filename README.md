@@ -100,4 +100,6 @@ Add exported dashboard screenshots after building `Customer_Complaint_Intelligen
 
 ## Author
 
-Project portfolio — replace with author profile details before public presentation.
+**Didar Ali** — [GitHub profile](https://github.com/didar-ali-deed) · [Portfolio](https://didar-ali.vercel.app)
+
+This repository is part of a data analytics and applied machine-learning portfolio.
