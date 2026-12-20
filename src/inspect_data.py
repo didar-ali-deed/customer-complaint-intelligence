@@ -1,6 +1,6 @@
 """Profile the complete raw CSV in chunks before any cleaning occurs."""
 from __future__ import annotations
-import json, logging
+import hashlib, json, logging
 from collections import Counter
 from pathlib import Path
 import pandas as pd
@@ -33,7 +33,7 @@ def write_human_report(result:dict)->Path:
            f"- Available text-field measurements: `{json.dumps(text_stats)}`","",
            "## Missing values","",(nonzero_missing.to_string(index=False) if len(nonzero_missing) else "No missing values detected."),"",
            "## Column profile","","See `outputs/reports/raw_data_profile.csv` for each field's raw type, missing count and percentage, exact/estimated cardinality, whitespace count, category case-variant groups, and example values.","",
-           "## Profiling notes","","Profiling completes before cleaning. Low-cardinality counts are exact; high-cardinality counts use bounded-memory HyperLogLog estimates (p=12). Exact row fingerprints are compared across streamed records. The raw CSV is preserved unchanged; missing source fields are not inferred or fabricated.",""]
+           "## Profiling notes","","Profiling completes before cleaning. Low-cardinality counts are exact; high-cardinality counts use bounded-memory HyperLogLog estimates (p=12). 128-bit BLAKE2b row fingerprints are compared across streamed records. The raw CSV is preserved unchanged; missing source fields are not inferred or fabricated.",""]
     path=ROOT/"docs/DATA_QUALITY_REPORT.md"; path.write_text("\n".join(lines),encoding="utf-8"); return path
 
 class Cardinality:
@@ -46,8 +46,8 @@ class Cardinality:
             if len(self.exact)>self.limit:
                 self.registers=[0]*(1<<self.p)
                 old=self.exact; self.exact=None
-                for item in old:self._add_hash(hash(item)&((1<<64)-1))
-        else:self._add_hash(hash(value)&((1<<64)-1))
+                for item in old:self._add_hash(int.from_bytes(hashlib.blake2b(item.encode('utf-8'),digest_size=8).digest(),'big'))
+        else:self._add_hash(int.from_bytes(hashlib.blake2b(value.encode('utf-8'),digest_size=8).digest(),'big'))
     def _add_hash(self,h:int)->None:
         index=h&((1<<self.p)-1); w=h>>self.p
         rank=(64-self.p)-w.bit_length()+1
@@ -104,7 +104,7 @@ def profile_raw(path: Path = RAW_CSV) -> dict:
             duplicate_ids += int(ids.duplicated().sum())
         # Exact duplicate rate is derived from whole-row fingerprints; memory stays bounded.
         for row in chunk.itertuples(index=False, name=None):
-            key = hash(tuple(row))
+            key = hashlib.blake2b(json.dumps(row,ensure_ascii=False,separators=(',',':')).encode('utf-8'),digest_size=16).digest()
             if key in exact_fingerprints: exact_duplicates += 1
             exact_fingerprints.add(key)
     fields = []
