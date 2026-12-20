@@ -38,9 +38,47 @@ def analyze_narratives(db_path:Path=DB_PATH)->dict:
         return re.sub(r"\s+"," ",re.sub(r"[^a-z0-9']+"," ",str(text).lower())).strip()
     docs["clean_text"]=docs.narrative.map(normalize)
     docs=docs.loc[docs.clean_text.str.len()>0].reset_index(drop=True)
+    if len(docs) < 5:
+        empty_outputs = {
+            "narrative_top_terms.csv": ["term", "tfidf_weight"],
+            "narrative_terms_by_segment.csv": ["group_type", "group", "narratives", "top_terms"],
+            "narrative_topics.csv": ["topic_id", "terms", "documents_assigned", "corpus_documents"],
+        }
+        for filename, columns in empty_outputs.items():
+            pd.DataFrame(columns=columns).to_csv(out / filename, index=False)
+        result = {
+            "text_source": source_label,
+            "consumer_narratives_available": int(narrative_total),
+            "text_records_available": int(total),
+            "documents_analyzed": len(docs),
+            "corpus_cap": NLP_MAX_DOCUMENTS,
+            "analysis_status": "skipped_insufficient_text",
+            "reason": "At least five non-empty sampled documents are required for the configured TF-IDF minimum document frequency.",
+            "caution": "No topics or term rankings were generated because the available text sample was too small.",
+        }
+        (ROOT/"outputs/reports/narrative_analysis_metadata.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
     stop=set(ENGLISH_STOP_WORDS)|{"said","told","company","account","would","could","also","one","get","got","back","please"," CFPB".strip().lower()}
     vector=TfidfVectorizer(stop_words=sorted(stop),ngram_range=(1,2),min_df=5,max_features=5000,sublinear_tf=True,token_pattern=r"(?u)\b[a-z][a-z']{2,}\b")
-    matrix=vector.fit_transform(docs.clean_text); terms=vector.get_feature_names_out()
+    try:
+        matrix=vector.fit_transform(docs.clean_text)
+    except ValueError as exc:
+        if "empty vocabulary" not in str(exc).lower():
+            raise
+        for filename, columns in {
+            "narrative_top_terms.csv": ["term", "tfidf_weight"],
+            "narrative_terms_by_segment.csv": ["group_type", "group", "narratives", "top_terms"],
+            "narrative_topics.csv": ["topic_id", "terms", "documents_assigned", "corpus_documents"],
+        }.items():
+            pd.DataFrame(columns=columns).to_csv(out / filename, index=False)
+        result = {"text_source": source_label, "consumer_narratives_available": int(narrative_total),
+                  "text_records_available": int(total), "documents_analyzed": len(docs),
+                  "corpus_cap": NLP_MAX_DOCUMENTS, "analysis_status": "skipped_empty_vocabulary",
+                  "reason": "The sampled text contained no terms meeting the configured tokenization and document-frequency rules.",
+                  "caution": "No topics or term rankings were generated."}
+        (ROOT/"outputs/reports/narrative_analysis_metadata.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        return result
+    terms=vector.get_feature_names_out()
     import numpy as np
     sums=np.asarray(matrix.sum(axis=0)).ravel(); top=np.argsort(sums)[::-1][:100]
     pd.DataFrame({"term":terms[top],"tfidf_weight":sums[top]}).to_csv(out/"narrative_top_terms.csv",index=False)
@@ -63,7 +101,7 @@ def analyze_narratives(db_path:Path=DB_PATH)->dict:
         topics.append({"topic_id":i+1,"terms":"; ".join(terms[inds]),"documents_assigned":int((weights.argmax(axis=1)==i).sum()),"corpus_documents":topic_n})
     topic_df=pd.DataFrame(topics); topic_df.to_csv(out/"narrative_topics.csv",index=False)
     result={"text_source":source_label,"consumer_narratives_available":int(narrative_total),"text_records_available":int(total),"documents_analyzed":len(docs),"corpus_cap":NLP_MAX_DOCUMENTS,
-            "method":"Systematic deterministic sample of numeric complaint IDs divisible by 67 (capped at 150,000); TF-IDF unigrams/bigrams on sampled text and 8-component NMF on its first 30,000 documents; English stopword list plus project stopwords.",
+            "analysis_status":"completed", "method":"Systematic deterministic sample of numeric complaint IDs divisible by 67 (capped at 150,000); TF-IDF unigrams/bigrams on sampled text and up to 8-component NMF on its first 30,000 documents; English stopword list plus project stopwords.",
             "caution":"Themes are algorithmic groupings for investigation, not objective consumer sentiment or causal findings."}
     (ROOT/"outputs/reports/narrative_analysis_metadata.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
     return result
