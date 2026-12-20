@@ -26,6 +26,8 @@ Source: [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-
 - SQLite database: **11,641,085,952 bytes**
 - Power BI fact export: **199,988,696 bytes**
 
+<text>Snapshot metadata last verified: 2026-10-03 UTC. These figures describe that archived CFPB snapshot, not a live feed; run the pipeline to refresh the local source and regenerate the reported metrics.</text>
+
 
 ## Architecture
 
