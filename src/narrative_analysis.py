@@ -19,6 +19,7 @@ class _Median:
 def analyze_narratives(db_path:Path=DB_PATH)->dict:
     """Analyze consumer narratives when published; otherwise published company responses."""
     out=ROOT/"outputs/tables"; out.mkdir(parents=True,exist_ok=True)
+    reports=ROOT/"outputs/reports"; reports.mkdir(parents=True,exist_ok=True)
     con=sqlite3.connect(db_path)
     try:
         con.create_aggregate("MEDIAN",1,_Median)
@@ -56,7 +57,7 @@ def analyze_narratives(db_path:Path=DB_PATH)->dict:
             "reason": "At least five non-empty sampled documents are required for the configured TF-IDF minimum document frequency.",
             "caution": "No topics or term rankings were generated because the available text sample was too small.",
         }
-        (ROOT/"outputs/reports/narrative_analysis_metadata.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+        (reports/"narrative_analysis_metadata.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         return result
     stop=set(ENGLISH_STOP_WORDS)|{"said","told","company","account","would","could","also","one","get","got","back","please"," CFPB".strip().lower()}
     vector=TfidfVectorizer(stop_words=sorted(stop),ngram_range=(1,2),min_df=5,max_features=5000,sublinear_tf=True,token_pattern=r"(?u)\b[a-z][a-z']{2,}\b")
