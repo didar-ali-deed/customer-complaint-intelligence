@@ -1,6 +1,6 @@
 """Run the complete official-source complaint analytics pipeline."""
 from __future__ import annotations
-import json, logging, time
+import logging, time
 import argparse
 from pathlib import Path
 from .config import ROOT
@@ -18,7 +18,7 @@ from .publish_reports import publish_reports
 
 def main()->None:
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--resume-from",choices=["profile","cleaning","features","database","sql","visualizations","narratives","powerbi","validation"],help="Resume from an existing completed pipeline stage")
+    parser.add_argument("--resume-from",choices=["download","raw_profile","cleaning","features","database","sql","visualizations","narratives","powerbi","validation"],help="Resume from an existing completed pipeline stage")
     resume_from=parser.parse_args().resume_from
     logdir=ROOT/"outputs/logs"; logdir.mkdir(parents=True,exist_ok=True)
     logging.basicConfig(level=logging.INFO,format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -35,7 +35,6 @@ def main()->None:
         logging.info("Starting %s",name); results[name]=func(); logging.info("Completed %s",name)
     results["runtime_seconds"]=round(time.time()-started,1)
     publish_reports(results)
-    (ROOT/"outputs/reports/pipeline_run.json").write_text(json.dumps(results,indent=2,default=str),encoding="utf-8")
     logging.info("Pipeline complete in %.1f seconds",results["runtime_seconds"])
 
 if __name__=="__main__": main()
