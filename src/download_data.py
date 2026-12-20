@@ -40,26 +40,48 @@ def download_data(force: bool = False) -> Path:
             temporary.unlink(missing_ok=True)
             LOG.exception("CFPB download failed")
             raise
+    archive_sha = sha256_file(RAW_ARCHIVE)
     with zipfile.ZipFile(RAW_ARCHIVE) as archive:
         candidates = [n for n in archive.namelist() if n.lower().endswith(".csv")]
         if not candidates:
             raise ValueError("Official CFPB ZIP contains no CSV")
         member = max(candidates, key=lambda name: archive.getinfo(name).file_size)
-        if not RAW_CSV.exists() or RAW_CSV.stat().st_size != archive.getinfo(member).file_size:
-            with archive.open(member) as source, RAW_CSV.open("wb") as target:
-                while block := source.read(8 * 1024 * 1024): target.write(block)
+        expected_size = archive.getinfo(member).file_size
+        csv_is_verified = (
+            RAW_CSV.exists()
+            and RAW_CSV.stat().st_size == expected_size
+            and prior_metadata.get("archive_sha256") == archive_sha
+            and prior_metadata.get("sha256") == sha256_file(RAW_CSV)
+        )
+        if not csv_is_verified:
+            temporary_csv = RAW_CSV.with_suffix(".csv.part")
+            try:
+                with archive.open(member) as source, temporary_csv.open("wb") as target:
+                    while block := source.read(8 * 1024 * 1024):
+                        target.write(block)
+                if temporary_csv.stat().st_size != expected_size:
+                    raise ValueError("Extracted CFPB CSV size does not match ZIP metadata")
+                temporary_csv.replace(RAW_CSV)
+            except Exception:
+                temporary_csv.unlink(missing_ok=True)
+                LOG.exception("CFPB CSV extraction failed")
+                raise
+
+    csv_sha = sha256_file(RAW_CSV)
     metadata = {
         "source": "Consumer Financial Protection Bureau Consumer Complaint Database",
         "source_url": SOURCE_PAGE, "download_url": DATA_URL,
         "download_date_utc": now.date().isoformat() if downloaded_this_run else prior_metadata.get("download_date_utc",now.date().isoformat()),
         "last_verified_utc": now.isoformat(),
         "archive_filename": RAW_ARCHIVE.name, "archive_size_bytes": RAW_ARCHIVE.stat().st_size,
-        "archive_sha256": sha256_file(RAW_ARCHIVE), "filename": RAW_CSV.name,
-        "filesize_bytes": RAW_CSV.stat().st_size, "sha256": sha256_file(RAW_CSV),
+        "archive_sha256": archive_sha, "filename": RAW_CSV.name,
+        "filesize_bytes": RAW_CSV.stat().st_size, "sha256": csv_sha,
         "source_member": member,
         "description": "Complete public CFPB consumer complaint records released in the official download at execution time."
     }
-    METADATA.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    temporary_metadata = METADATA.with_suffix(".json.tmp")
+    temporary_metadata.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    temporary_metadata.replace(METADATA)
     LOG.info("Preserved %s (%s bytes)", RAW_CSV, RAW_CSV.stat().st_size)
     return RAW_CSV
 
