@@ -55,8 +55,12 @@ def publish_reports(results:dict)->None:
     (ROOT/"docs/ANALYSIS_FINDINGS.md").write_text("\n".join(lines),encoding="utf-8")
     profile=json.loads(PROFILE_JSON.read_text(encoding="utf-8"))
     readme=ROOT/"README.md"; txt=readme.read_text(encoding="utf-8")
-    size=f"\n- Raw rows profiled: **{profile['rows']:,}**\n- Clean unique complaint rows: **{total:,}**\n- Date coverage: **{lo} to {hi}**\n- Raw extracted CSV: **{RAW_CSV.stat().st_size:,} bytes**; ZIP archive: **{RAW_ARCHIVE.stat().st_size:,} bytes**\n- SQLite database: **{(ROOT/'database/complaints.db').stat().st_size:,} bytes**\n- Power BI fact export: **{(ROOT/'data/powerbi/fact_complaints.parquet').stat().st_size:,} bytes**\n"
-    txt=txt.replace("Generated from the completed pipeline in `outputs/reports/pipeline_run.json` and `outputs/reports/validation_report.txt`. Statistics are never hard-coded or fabricated.",size)
+    size=f"- Raw rows profiled: **{profile['rows']:,}**\n- Clean unique complaint rows: **{total:,}**\n- Date coverage: **{lo} to {hi}**\n- Raw extracted CSV: **{RAW_CSV.stat().st_size:,} bytes**; ZIP archive: **{RAW_ARCHIVE.stat().st_size:,} bytes**\n- SQLite database: **{(ROOT/'database/complaints.db').stat().st_size:,} bytes**\n- Power BI fact export: **{(ROOT/'data/powerbi/fact_complaints.parquet').stat().st_size:,} bytes**"
+    start=txt.find("## Dataset Size")
+    end=txt.find("## Architecture", start)
+    if start < 0 or end < 0:
+        raise ValueError("README must contain Dataset Size and Architecture headings.")
+    txt=txt[:start]+"## Dataset Size\n\n"+size+"\n\n"+txt[end:]
     readme.write_text(txt,encoding="utf-8")
     psummary=(ROOT/"docs/PORTFOLIO_SUMMARY.md").read_text(encoding="utf-8")
     psummary=psummary.replace("This file is completed with observed dataset size and calculated results after running the end-to-end pipeline. It should not be populated with assumed metrics.",f"Executed on the official CFPB data snapshot covering {lo} to {hi}; {total:,} clean records were processed.")
